@@ -1,50 +1,29 @@
-What should be true?
-A robot can complete a movement and still fail the task. CoMET monitors what should be true, before, during, and after each action.
+CoMET overview and demo
 
-From one demonstration to online monitoring
-The flow starts with one successful demonstration. It becomes a structured description, then a condition-annotated behaviour tree, which coordinates online monitoring.
+This robot has one job. Put the basketball into the hoop. It grasps the ball, starts to carry it, and loses it on the way. The robot carries on as if nothing happened. How could it notice the failure by itself?
 
-Basketball into a hoop
-Here, the robot moves towards the basketball, grasps it, transports it, and releases it into the hoop. These are this task’s stages.
+Failures come in many forms. The robot could collide with a table or miss grasping. The steps can run in the wrong order. And grasp-loss, wrong objects and pose errors. Predefined failure types need clear definitions, but failures vary by task or execution stage. An unlisted failure may fall outside those checks.
 
-Describe the successful task
-Side, front, and wrist views are combined with gripper state, held-object identity, and pose information. The model produces a goal, named objects, and ordered waypoint descriptions.
+Instead of asking what could go wrong, CoMET takes a different route. It asks what must be true for the task to succeed. When a required condition is violated, something has gone wrong. It combines vision and robot signals. Vision checks task meaning, such as whether the correct object is held. Robot signals catch physical deviations during motion.
 
-A shared vocabulary. Task-specific checks.
-A reusable catalogue defines conditions such as held, released, inside, and aligned with. The six available primitives are move, grasp, transport, place, release, and push.
+CoMET builds a monitoring plan from one successful demonstration. Let's follow the complete flow with basketball into a hoop.
 
-Different tasks use different primitive sequences
-Tasks do not all use the same primitives, or the same number of stages. Basketball uses move, grasp, transport, and release. A pushing task can use move and push, while shelf placement can also include place. Primitives may repeat; objects, conditions, and goals change with the task.
+The robot moves towards the basketball. It grasps the ball. It transports the ball towards the hoop. It moves over the hoop, then releases the ball. It captures side, front, and wrist images at every waypoint. It also records the gripper state, which object is held, and the initial object poses.
 
-Generate, ground, and review
-The generator assigns one primitive per waypoint and grounds its conditions in task-specific objects. A reviewer checks completeness and consistency; fixed rules attach the applicable detectors.
+The model identifies the task-relevant objects, describes the goal, and preserves the demonstrated order of the waypoint actions.
 
-Inside the basketball behaviour tree
-Each stage follows the same monitoring structure: check preconditions, execute with applicable monitors, then check postconditions. During transport, the basketball must already be held and remain held.
+Six primitives are available, move, grasp, transport, place, release, and push. Based on a single successful demonstration, the model derives the selection of primitives for the task. Each task can have different primitives depending on its context. Some primitives may also repeat depending on the number of objects being manipulated or the number of waypoints.
 
-M2 / Check the expected task state
-At checkpoints, a vision-language model evaluates the active conditions using three camera views. One call combines the previous stage’s postconditions with the next stage’s preconditions.
+To design the behaviour tree for a task, the model first assigns a primitive and task-specific conditions to each waypoint. A reviewer checks the resulting tree for completeness and consistency, then attaches robot signal monitoring to the relevant primitives.
 
-M1 / Monitor physical execution
-Robot-state detectors watch for collisions during motion, and grasp loss during transport and place. Position and orientation are checked at waypoint completion. A push stage does not require maintaining a grasp.
+During execution, two monitoring approaches work together. At each waypoint, a vision-language model analyses three camera views to verify the expected task conditions specified by the behavior tree.
 
-The basketball was held. Then it was lost.
-In this disturbed basketball recording, the grasp succeeds, but the ball is lost during transport. The task fails before the intended release.
+In parallel, lightweight detectors monitor the robot's internal signals. A generalised momentum observer uses joint positions, velocities, and measured torques to detect potential collisions. Contact forces from both gripper fingers are monitored to detect grasp loss. At waypoint completion, the robot's actual end-effector position and orientation are compared with their expected values.
 
-Candidate event → selective visual confirmation
-A grasp-loss or collision candidate triggers a targeted visual check. The model receives before-and-after views and recent detector signals to confirm or reject the event. Pose deviations are checked directly.
+Back to our failure. The ball is grasped, and the grip force builds up. During transport, the ball slips, the grip force collapses, and the grasp-loss detector fires. Before raising an alarm, the vision model compares camera images from before and after the event and confirms or rejects the alert.
 
-Some failures are about the task, not the motion
-If the robot never grasps the ball, there may be no grasp-loss signal. The visual condition check can still flag that the required object is not held.
+A different failure. Here, the robot never picks up the ball. No grip force ever builds, so the grasp loss detector stays silent. But at the next waypoint, the vision check asks whether the ball is held. It is not.
 
-A stage, a condition, and supporting evidence
-CoMET reports the stage, violated condition, and supporting explanation. Detecting a violation is distinct from naming its cause; benchmark failure labels use mapping rules.
+We tested CoMET on 78 simulated manipulation tasks with seven types of injected failure.
 
-Reported evaluation across 78 tasks
-Across seventy-eight tasks, the supplied study reports eighty-three point three percent binary F1 for CoMET. Direct prompting reaches fifty-four point four; adding the same detectors and confirmation reaches eighty-two point eight. CoMET also improves macro F1.
-
-Detection and diagnosis are different goals
-Failure detection is stronger than exact diagnosis. Collision types and sequence violations remain challenging, and detector-triggered visual confirmation adds computational cost.
-
-One framework. A task-specific monitoring plan.
-The idea is reusable, but the monitoring plan is task-specific. Demonstrate success. Define what must hold. Monitor execution. Explain deviations.
+Across 78 manipulation tasks, CoMET achieved a waypoint-level binary F1 score of 83.3%. The AHA-GPT baseline used the same vision-language model as CoMET with an AHA-style prompt to classify failures. It scored 54.4%. When we added the same robot-state detectors and selective visual confirmation used by CoMET, the augmented baseline, AHA-GPT+, reached 82.8%. AHA-GPT+ achieves comparable overall performance, though CoMET delivers higher precision. Both monitors matter. Waypoint checks alone reach an F1 of 43.5, and detectors alone reach 75.4. Adding selective visual confirmation makes the detectors more precise, up to 96.5%, but more conservative, so F1 stays at 75.1. With all components together, CoMET reaches the best F1 of 83.3. CoMET. One demonstration, a tree of conditions, and two monitors that check them. No failure-specific fine-tuning, and a new requirement only needs a new condition or detector.
